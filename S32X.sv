@@ -1276,7 +1276,7 @@ always @(posedge clk_sys) begin
 		end
 	end
 	else if (use_eeprom) begin
-		// Port B transfers one sector directly, bypassing the SDRAM staging buffer.
+		//EEPROM direct sector transfer
 		if (old_ack && !sd_ack) bk_state <= 0;
 	end
 	else begin

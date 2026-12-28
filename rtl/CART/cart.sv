@@ -125,7 +125,7 @@ module CART
 	wire [15:0] EEPROM_DO = {16{EEPROM_SDAO & EEPROM_SDAI}};
 	
 	wire [1:0] EEPROM_MODE = eeprom_map[2:0] <= 3'b010 ? 2'd0 : 2'd1;
-	// NBA Jam TE (32X) uses a 24C04. NFL Quarterback Club uses a 24C02.
+	//NBA Jam TE (512B), NFL Quarterback Club (256B)
 	wire [12:0] EEPROM_MASK = eeprom_map == 4'b1110 ? 13'h1FF :
 	                          eeprom_map[2:0] <= 3'b010 ? 13'h07F : 13'h0FF;
 	EPPROM_24CXX E24CXX
@@ -147,7 +147,7 @@ module CART
 		.ram_q(EEPROM_RAM_Q)
 	);
 	
-	// All supported EEPROM masks fit in one 512-byte SD sector.
+	//EEPROM backup RAM (512B)
 	assign save_change = EEPROM_RAM_WE;
 	dpram_dif #(9,8,8,16) eeprom_ram
 	(
