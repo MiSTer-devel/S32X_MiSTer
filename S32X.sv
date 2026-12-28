@@ -344,6 +344,8 @@ always @(posedge CLK_50M) begin
 	end
 end
 
+wire use_eeprom = |eeprom_map;
+wire eeprom_loading = use_eeprom && bk_loading;
 wire reset = RESET | status[0] | buttons[1] | region_set;
 
 ///////////////////////////////////////////////////
@@ -442,7 +444,7 @@ gen gen
 	.CAS0_N(GEN_CAS0_N),
 	.TIME_N(GEN_TIME_N),
 
-	.LOADING(rom_download),
+	.LOADING(rom_download | eeprom_loading),
 	.EXPORT(|status[7:6]),
 	.PAL(PAL),
 
@@ -572,7 +574,7 @@ S32X #(
 	.USE_ASYNC_FB(0)
 ) S32X
 (
-	.RST_N(~(reset | rom_download)),
+	.RST_N(~(reset | rom_download | eeprom_loading)),
 	.CLK(clk_sys),
 
 	.VCLK(GEN_VCLK_CE),
@@ -657,10 +659,12 @@ wire  [7:0] CART_SRAM_DI;
 wire  [7:0] CART_SRAM_DO;
 wire        CART_SRAM_WR;
 wire        CART_SRAM_RD;
+wire [15:0] eeprom_save_do;
+wire        eeprom_change;
 CART cart
 (
 	.CLK(clk_sys),
-	.RST_N(~(reset || rom_download)),
+	.RST_N(~(reset || rom_download || eeprom_loading)),
 	
 	.VCLK(GEN_VCLK_CE),
 	.VA(!s32x_rom ? GEN_VA : S32X_CA),
@@ -692,6 +696,11 @@ CART cart
 	.rom_sz(rom_sz),
 	.s32x(s32x_rom),
 	.eeprom_map(eeprom_map),
+	.save_addr(rom_download ? ioctl_addr[8:1] : sd_buff_addr),
+	.save_di(rom_download ? 16'hFFFF : sd_buff_dout),
+	.save_do(eeprom_save_do),
+	.save_wr(rom_download ? ioctl_wr : (eeprom_loading && sd_ack && sd_buff_wr)),
+	.save_change(eeprom_change),
 	.noram_quirk(noram_quirk),
 	.realtec_map(realtec_map),
 	.sf_map(sf_map)
@@ -1151,7 +1160,7 @@ always @(posedge clk_sys) begin
 			else if(cart_id[63:0] == "T-081586") eeprom_map        <= 4'b1100; 	// NFL Quarterback Club '96
 			else if(cart_id[63:0] == "T-81576 ") eeprom_map        <= 4'b1101; 	// College Slam
 			else if(cart_id[63:0] == "T-81476 ") eeprom_map        <= 4'b1101; 	// Frank Thomas Big Hurt Baseball
-			else if(cart_id[63:0] == "T-8104B ") eeprom_map        <= 4'b1011; 	// NBA Jam TE (32X)
+			else if(cart_id[63:0] == "T-8104B ") eeprom_map        <= 4'b1110; 	// NBA Jam TE (32X)
 			else if(cart_id[63:0] == "T-8102B ") eeprom_map        <= 4'b1011; 	// NFL Quarterback Club (32X)
 			else if(cart_id[63:0] == "T-113016") noram_quirk       <= 1; 			// Puggsy fake ram check
 //			else if(cart_id[63:0] == "T-89016 ") fifo_quirk        <= 1; 			// Clue
@@ -1205,7 +1214,7 @@ end
 
 /////////////////////////  BRAM SAVE/LOAD  /////////////////////////////
 wire downloading = rom_download;
-wire bk_change  = CART_SRAM_WR;
+wire bk_change  = use_eeprom ? eeprom_change : CART_SRAM_WR;
 wire autosave   = status[13];
 wire bk_load    = status[16];
 wire bk_save    = status[17];
@@ -1257,14 +1266,17 @@ always @(posedge clk_sys) begin
 			bk_loading <= bk_load;
 //			bk_reload <= bk_load;
 			sd_rd <=  bk_load;
-			sd_wr <= 0;
+			sd_wr <= use_eeprom && !bk_load;
 		end
-		if (old_downloading & ~rom_download & bk_ena) begin
+		if (old_downloading & ~rom_download & bk_ena & (!use_eeprom || |img_size)) begin
 			bk_state <= 1;
 			bk_loading <= 1;
 			sd_rd <= 1;
 			sd_wr <= 0;
 		end
+	end
+	else if (use_eeprom) begin
+		if (old_ack && !sd_ack) bk_state <= 0;
 	end
 	else begin
 		if (bk_loading) begin
@@ -1354,7 +1366,7 @@ always @(posedge clk_sys) begin
 	end
 end
 
-assign sd_buff_din = tmpram_sd_buff_q;
+assign sd_buff_din = use_eeprom ? eeprom_save_do : tmpram_sd_buff_q;
 
 
 wire [7:0] SERJOYSTICK_IN;
