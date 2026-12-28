@@ -117,7 +117,6 @@ module EPPROM_24CXX
 	
 	reg ack_old;
 	wire valid_device = din[7:4] == 4'b1010;
-	//Release SDA on NACK
 	wire read_done = ack_old && !sack && mack;
 	assign sda_o = state == ADR_DEV ? (!valid_device || !sack) :
 	               state == ADR_7BIT || state == ADR_8BIT || state == WRITE ? ~sack :
@@ -125,7 +124,6 @@ module EPPROM_24CXX
 	               1'b1;
 
 	reg [12:0] addr;
-
 	reg        write;
 	reg        read;
 	always @(posedge clk) begin
@@ -137,7 +135,6 @@ module EPPROM_24CXX
 			read_delay <= 0;
 			state <= IDLE;
 			addr <= '0;
-
 			write <= 0;
 			read <= 0;
 		end else begin
@@ -159,7 +156,6 @@ module EPPROM_24CXX
 					ack_old <= sack;
 					if (!sack && ack_old) begin
 						if (!valid_device) begin
-							//Invalid device address
 							state <= IDLE;
 						end else begin
 							addr[10:8] <= din[3:1];
@@ -178,7 +174,6 @@ module EPPROM_24CXX
 					ack_old <= sack;
 					if (!sack && ack_old) begin
 						addr[6:0] <= din[7:1];
-
 						if (din[0]) begin
 							read <= 1;
 							state <= READ;
@@ -223,7 +218,6 @@ module EPPROM_24CXX
 				end
 			endcase
 			
-			//Repeated START
 			if (start && mode == 2'd1) begin
 				state <= ADR_DEV;
 				ack_old <= 0;

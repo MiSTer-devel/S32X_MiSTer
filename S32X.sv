@@ -1160,7 +1160,7 @@ always @(posedge clk_sys) begin
 			else if(cart_id[63:0] == "T-081586") eeprom_map        <= 4'b1100; 	// NFL Quarterback Club '96
 			else if(cart_id[63:0] == "T-81576 ") eeprom_map        <= 4'b1101; 	// College Slam
 			else if(cart_id[63:0] == "T-81476 ") eeprom_map        <= 4'b1101; 	// Frank Thomas Big Hurt Baseball
-			else if(cart_id[63:0] == "T-8104B ") eeprom_map        <= 4'b1110; // NBA Jam TE (32X)
+			else if(cart_id[63:0] == "T-8104B ") eeprom_map        <= 4'b1110; 	// NBA Jam TE (32X)
 			else if(cart_id[63:0] == "T-8102B ") eeprom_map        <= 4'b1011; 	// NFL Quarterback Club (32X)
 			else if(cart_id[63:0] == "T-113016") noram_quirk       <= 1; 			// Puggsy fake ram check
 //			else if(cart_id[63:0] == "T-89016 ") fifo_quirk        <= 1; 			// Clue
@@ -1276,7 +1276,6 @@ always @(posedge clk_sys) begin
 		end
 	end
 	else if (use_eeprom) begin
-		//EEPROM direct sector transfer
 		if (old_ack && !sd_ack) bk_state <= 0;
 	end
 	else begin
