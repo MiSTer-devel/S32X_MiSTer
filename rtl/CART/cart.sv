@@ -33,6 +33,11 @@ module CART
 	input      [25:0] rom_sz,
 	input             s32x,					//[3] EPPROM bank present, [2:0] 0:none,1:128B,2:128B,3:256B
 	input       [3:0] eeprom_map,
+	input       [7:0] save_addr,
+	input      [15:0] save_di,
+	output     [15:0] save_do,
+	input             save_wr,
+	output            save_change,
 	input             noram_quirk,
 	input             realtec_map,
 	input       [2:0] sf_map					//[2] SRAM bank present, [1:0] 0:none,1:SF-001,2:SF-002,3:SF-004
@@ -109,7 +114,7 @@ module CART
 					4'b0001: if (!LWR_N) {EEPROM_SDAI,EEPROM_SCL} <= VDI[7:6];
 					4'b0010,
 					4'b0011: if (!LWR_N) {EEPROM_SCL,EEPROM_SDAI} <= VDI[1:0];
-					4'b1011: if      (!LWR_N &&  UWR_N) EEPROM_SDAI <= VDI[0];
+					4'b1011, 4'b1110: if      (!LWR_N &&  UWR_N) EEPROM_SDAI <= VDI[0];
 					         else if ( LWR_N && !UWR_N) EEPROM_SCL <= VDI[8];
 					default: {EEPROM_SCL,EEPROM_SDAI} <= '1;//TODO 4'b1100-4'b1101
 				endcase
@@ -120,7 +125,9 @@ module CART
 	wire [15:0] EEPROM_DO = {16{EEPROM_SDAO & EEPROM_SDAI}};
 	
 	wire [1:0] EEPROM_MODE = eeprom_map[2:0] <= 3'b010 ? 2'd0 : 2'd1;
-	wire [12:0] EEPROM_MASK = eeprom_map[2:0] <= 3'b010 ? 13'h07F : 13'h0FF;
+	// NBA Jam TE (32X) uses a 24C04. NFL Quarterback Club uses a 24C02.
+	wire [12:0] EEPROM_MASK = eeprom_map == 4'b1110 ? 13'h1FF :
+	                          eeprom_map[2:0] <= 3'b010 ? 13'h07F : 13'h0FF;
 	EPPROM_24CXX E24CXX
 	(
 		.clk(CLK),
@@ -140,15 +147,21 @@ module CART
 		.ram_q(EEPROM_RAM_Q)
 	);
 	
-	spram #(10,8) eeprom_ram
+	// All supported EEPROM masks fit in one 512-byte SD sector.
+	assign save_change = EEPROM_RAM_WE;
+	dpram_dif #(9,8,8,16) eeprom_ram
 	(
 		.clock(CLK),
-		.address(EEPROM_RAM_A[9:0]),
-		.data(EEPROM_RAM_D),
-		.wren(EEPROM_RAM_WE),
-		.q(EEPROM_RAM_Q)
+		.address_a(EEPROM_RAM_A[8:0]),
+		.data_a(EEPROM_RAM_D),
+		.wren_a(EEPROM_RAM_WE),
+		.q_a(EEPROM_RAM_Q),
+		.address_b(save_addr),
+		.data_b(save_di),
+		.wren_b(save_wr),
+		.q_b(save_do)
 	);
-	
+
 	//Realtec mapper
 	reg [21:17] REALTEC_BANK;
 	reg   [4:0] REALTEC_MASK;

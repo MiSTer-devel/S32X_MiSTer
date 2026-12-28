@@ -19,7 +19,7 @@ module EPPROM_24CXX
 	output        ram_wr,
 	output        ram_rd,
 	
-	output [6:0]  dbg_last_state
+	output reg [6:0]  dbg_last_state
 );
 
 	typedef enum bit [6:0] {
@@ -78,9 +78,9 @@ module EPPROM_24CXX
 			stop <= 0;
 			cont <= 0;
 			if (en) begin
-				if (sda_fall && scl_high && !run && !prestart) begin
+				if (sda_fall && scl_high && !prestart) begin
 					prestart <= 1;
-				end else if (scl_fall && !run && prestart) begin
+				end else if (scl_fall && prestart) begin
 					prestart <= 0;
 					start <= 1;
 					run <= 1;
@@ -102,7 +102,7 @@ module EPPROM_24CXX
 					end else begin
 						mack <= sda_i;
 					end
-				end else if (scl_fall && run) begin
+				end else if (scl_fall && run && !prestart) begin
 					bit_cnt <= bit_cnt - 4'h1;
 					if (!bit_cnt[3]) begin
 						sack <= ~|bit_cnt[2:0];
@@ -115,23 +115,29 @@ module EPPROM_24CXX
 		end
 	end
 	
-	assign sda_o = state == ADR_7BIT || state == WRITE ? ~sack : 
-	               state == READ                       ? (dout[bit_cnt[2:0]] | bit_cnt[3]) :
-						1'b1;
-	
+	reg ack_old;
+	wire valid_device = din[7:4] == 4'b1010;
+	// Release SDA immediately after the master's final NACK.
+	wire read_done = ack_old && !sack && mack;
+	assign sda_o = state == ADR_DEV ? (!valid_device || !sack) :
+	               state == ADR_7BIT || state == ADR_8BIT || state == WRITE ? ~sack :
+	               state == READ ? (read_done || bit_cnt[3] || dout[bit_cnt[2:0]]) :
+	               1'b1;
+
 	reg [12:0] addr;
-	reg        rw;
+
 	reg        write;
 	reg        read;
 	always @(posedge clk) begin
-		reg ack_old;
 		reg read_delay;
 		reg pre_read_delay;
 		
 		if (rst) begin
+			ack_old <= 0;
+			read_delay <= 0;
 			state <= IDLE;
 			addr <= '0;
-			rw <= 0;
+
 			write <= 0;
 			read <= 0;
 		end else begin
@@ -152,12 +158,17 @@ module EPPROM_24CXX
 				ADR_DEV: begin
 					ack_old <= sack;
 					if (!sack && ack_old) begin
-						addr[10:8] <= din[2:0];
-						rw <= din[0];
-						if (din[0]) begin
-							state <= READ;
+						if (!valid_device) begin
+							// Ignore the rest of this transaction until START or STOP.
+							state <= IDLE;
 						end else begin
-							state <= ADR_8BIT;
+							addr[10:8] <= din[3:1];
+							if (din[0]) begin
+								read <= 1;
+								state <= READ;
+							end else begin
+								state <= ADR_8BIT;
+							end
 						end
 					end
 					dbg_last_state = ADR_DEV;
@@ -167,7 +178,7 @@ module EPPROM_24CXX
 					ack_old <= sack;
 					if (!sack && ack_old) begin
 						addr[6:0] <= din[7:1];
-						rw <= din[0];
+
 						if (din[0]) begin
 							read <= 1;
 							state <= READ;
@@ -196,10 +207,8 @@ module EPPROM_24CXX
 					ack_old <= sack;
 					if (!sack && ack_old) begin
 						addr <= addr + 13'd1;
-						read <= 1;
-//						if (!mack) begin
-//							state <= READ;
-//						end
+						if (mack) state <= IDLE;
+						else read <= 1;
 					end
 					dbg_last_state = READ;
 				end
@@ -214,7 +223,11 @@ module EPPROM_24CXX
 				end
 			endcase
 			
-			if (stop) begin
+			// A repeated START switches a random read back to device addressing.
+			if (start && mode == 2'd1) begin
+				state <= ADR_DEV;
+				ack_old <= 0;
+			end else if (stop) begin
 				state <= IDLE;
 			end
 		end
